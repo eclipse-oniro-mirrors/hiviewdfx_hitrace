@@ -46,8 +46,8 @@ ohos_shared_library("hitrace_chain_ani") {
 }
 
 generate_static_abc("hitrace_chain") {
-  base_url = "./ets"
-  files = [ "./ets/@ohos.hiTraceChain.ets" ]
+  base_url = "./ats"
+  files = [ "./ats/@ohos.hiTraceChain.ats" ]
   is_boot_abc = "True"
   device_dst_file = "/system/framework/hitrace_chain.abc"
 }
