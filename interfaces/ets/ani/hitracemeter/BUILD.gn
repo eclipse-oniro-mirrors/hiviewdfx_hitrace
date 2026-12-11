@@ -38,8 +38,8 @@ ohos_shared_library("hitrace_meter_ani") {
 }
 
 generate_static_abc("hitrace_meter") {
-  base_url = "./ets"
-  files = [ "./ets/@ohos.hiTraceMeter.ets" ]
+  base_url = "./ats"
+  files = [ "./ats/@ohos.hiTraceMeter.ats" ]
   is_boot_abc = "True"
   device_dst_file = "/system/framework/hitrace_meter.abc"
 }
