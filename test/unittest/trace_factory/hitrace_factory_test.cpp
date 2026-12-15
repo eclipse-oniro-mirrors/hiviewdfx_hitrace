@@ -14,9 +14,11 @@
  */
 
 #include <atomic>
+#include <fcntl.h>
 #include <gtest/gtest.h>
 #include <string>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
 
@@ -33,6 +35,10 @@ namespace HiviewDFX {
 namespace Hitrace {
 namespace {
 static const char* const TEST_TRACE_TEMP_FILE = "/data/local/tmp/test_trace_file";
+constexpr uid_t TEST_SHELL_UID = 2000;
+constexpr mode_t TEST_DIR_NO_READ_MODE = 0310; // owner: write+execute, no read
+constexpr mode_t TEST_DIR_NORMAL_MODE = 0755; // 0755 : drwxr-xr-x
+constexpr mode_t TEST_FILE_NORMAL_MODE = 0644; // 0644 : -rw-r--r--
 }
 
 class HitraceFactoryTest : public testing::Test {
@@ -521,6 +527,115 @@ HWTEST_F(HitraceFactoryTest, TraceSourceTest020, TestSize.Level2)
     EXPECT_EQ(static_cast<int>(traceCpuRawRead->GetDumpStatus()), static_cast<int>(TraceErrorCode::SUCCESS));
     TraceBufferManager::GetInstance().ReleaseTaskBlocks(1);
     ASSERT_EQ(static_cast<int>(CloseTrace()), static_cast<int>(TraceErrorCode::SUCCESS));
+    if (remove(TEST_TRACE_TEMP_FILE) != 0) {
+        GTEST_LOG_(ERROR) << "Delete test trace file failed.";
+    }
+}
+
+/**
+ * @tc.name: TraceSourceTest021
+ * @tc.desc: Test trace file whose name is a symlink is rejected by O_NOFOLLOW.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HitraceFactoryTest, TraceSourceTest021, TestSize.Level2)
+{
+    const std::string linkPath = "/data/local/tmp/test_trace_symlink";
+    const std::string targetPath = "/data/local/tmp/symlink_target_file";
+    remove(linkPath.c_str());
+    remove(targetPath.c_str());
+    ASSERT_EQ(symlink(targetPath.c_str(), linkPath.c_str()), 0);
+    std::shared_ptr<ITraceSourceFactory> traceSourceFactory =
+        std::make_shared<TraceSourceLinuxFactory>(linkPath);
+    ASSERT_TRUE(traceSourceFactory != nullptr);
+    ASSERT_FALSE(traceSourceFactory->UpdateTraceFile(linkPath));
+    ASSERT_NE(access(targetPath.c_str(), F_OK), 0);
+    ASSERT_EQ(remove(linkPath.c_str()), 0);
+}
+
+/**
+ * @tc.name: TraceSourceTest022
+ * @tc.desc: Test trace file can be created when the parent directory has no read permission.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HitraceFactoryTest, TraceSourceTest022, TestSize.Level2)
+{
+    const std::string noReadDir = "/data/local/tmp/test_no_read_dir";
+    const std::string traceFile = noReadDir + "/trace";
+    remove(traceFile.c_str());
+    rmdir(noReadDir.c_str());
+    ASSERT_EQ(mkdir(noReadDir.c_str(), TEST_DIR_NORMAL_MODE), 0);
+    ASSERT_EQ(chown(noReadDir.c_str(), TEST_SHELL_UID, TEST_SHELL_UID), 0);
+    ASSERT_EQ(chmod(noReadDir.c_str(), TEST_DIR_NO_READ_MODE), 0);
+    pid_t pid = fork();
+    ASSERT_GE(pid, 0);
+    if (pid == 0) {
+        if (setgid(TEST_SHELL_UID) != 0 || setuid(TEST_SHELL_UID) != 0) {
+            _exit(EXIT_FAILURE);
+        }
+        auto traceSourceFactory = std::make_shared<TraceSourceLinuxFactory>(traceFile);
+        _exit(traceSourceFactory->UpdateTraceFile(traceFile) ? EXIT_SUCCESS : EXIT_FAILURE);
+    }
+    int status = 0;
+    ASSERT_EQ(waitpid(pid, &status, 0), pid);
+    ASSERT_TRUE(WIFEXITED(status));
+    EXPECT_EQ(WEXITSTATUS(status), EXIT_SUCCESS);
+    ASSERT_EQ(remove(traceFile.c_str()), 0);
+    ASSERT_EQ(chmod(noReadDir.c_str(), TEST_DIR_NORMAL_MODE), 0);
+    ASSERT_EQ(rmdir(noReadDir.c_str()), 0);
+}
+
+/**
+ * @tc.name: TraceSourceTest023
+ * @tc.desc: Test UpdateTraceFile with invalid trace file paths.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HitraceFactoryTest, TraceSourceTest023, TestSize.Level2)
+{
+    std::shared_ptr<ITraceSourceFactory> traceSourceFactory =
+        std::make_shared<TraceSourceLinuxFactory>(TEST_TRACE_TEMP_FILE);
+    ASSERT_TRUE(traceSourceFactory != nullptr);
+    ASSERT_FALSE(traceSourceFactory->UpdateTraceFile("trace_without_slash"));
+    ASSERT_FALSE(traceSourceFactory->UpdateTraceFile("/data/local/tmp/not_exist_dir/"));
+    ASSERT_FALSE(traceSourceFactory->UpdateTraceFile("/data/local/tmp/not_exist/../trace"));
+    if (remove(TEST_TRACE_TEMP_FILE) != 0) {
+        GTEST_LOG_(ERROR) << "Delete test trace file failed.";
+    }
+}
+
+/**
+ * @tc.name: TraceSourceTest024
+ * @tc.desc: Test UpdateTraceFile when the parent directory does not exist or is not a directory.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HitraceFactoryTest, TraceSourceTest024, TestSize.Level2)
+{
+    const std::string normalFile = "/data/local/tmp/test_normal_file";
+    remove(normalFile.c_str());
+    int fd = open(normalFile.c_str(), O_CREAT | O_WRONLY, TEST_FILE_NORMAL_MODE);
+    ASSERT_GE(fd, 0);
+    ASSERT_EQ(close(fd), 0);
+    std::shared_ptr<ITraceSourceFactory> traceSourceFactory =
+        std::make_shared<TraceSourceLinuxFactory>(TEST_TRACE_TEMP_FILE);
+    ASSERT_TRUE(traceSourceFactory != nullptr);
+    ASSERT_FALSE(traceSourceFactory->UpdateTraceFile("/data/local/tmp/not_exist_dir/trace"));
+    ASSERT_FALSE(traceSourceFactory->UpdateTraceFile(normalFile + "/trace"));
+    ASSERT_EQ(remove(normalFile.c_str()), 0);
+    if (remove(TEST_TRACE_TEMP_FILE) != 0) {
+        GTEST_LOG_(ERROR) << "Delete test trace file failed.";
+    }
+}
+
+/**
+ * @tc.name: TraceSourceTest025
+ * @tc.desc: Test UpdateTraceFile when the target is an existing directory.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HitraceFactoryTest, TraceSourceTest025, TestSize.Level2)
+{
+    std::shared_ptr<ITraceSourceFactory> traceSourceFactory =
+        std::make_shared<TraceSourceLinuxFactory>(TEST_TRACE_TEMP_FILE);
+    ASSERT_TRUE(traceSourceFactory != nullptr);
+    ASSERT_FALSE(traceSourceFactory->UpdateTraceFile("/data/local/tmp"));
     if (remove(TEST_TRACE_TEMP_FILE) != 0) {
         GTEST_LOG_(ERROR) << "Delete test trace file failed.";
     }
