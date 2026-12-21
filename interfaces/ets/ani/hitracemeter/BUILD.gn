@@ -18,6 +18,7 @@ import("//build/ohos.gni")
 ohos_shared_library("hitrace_meter_ani") {
   branch_protector_ret = "pac_ret"
   shlib_type = "ani"
+  configs = [ "$hitrace_common_path/build:fortify_flags" ]
   sources = [ "./src/hitracemeter_ani.cpp" ]
   deps = [ "$hitrace_interfaces_path/native/innerkits:hitrace_meter" ]
 

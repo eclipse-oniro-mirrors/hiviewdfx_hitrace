@@ -16,6 +16,7 @@ import("//build/ohos.gni")
 
 ohos_executable("hitrace_example") {
   branch_protector_ret = "pac_ret"
+  configs = [ "$hitrace_common_path/build:fortify_flags" ]
   sources = [ "hitrace_example.cpp" ]
   deps = [ "$hitrace_interfaces_path/native/innerkits:hitrace_meter" ]
 
