@@ -43,10 +43,31 @@ namespace {
 bool UpdateFileFd(const std::string& traceFile, SmartFd& fd)
 {
     std::string path = CanonicalizeSpecPath(traceFile.c_str());
+    if (path.empty()) {
+        HILOG_ERROR(LOG_CORE, "TraceSource: canonicalize %{public}s failed.", traceFile.c_str());
+        return false;
+    }
+    const auto dirEnd = path.find_last_of('/');
+    if (dirEnd == std::string::npos || dirEnd + 1 >= path.size()) {
+        HILOG_ERROR(LOG_CORE, "TraceSource: invalid trace path %{public}s.", path.c_str());
+        return false;
+    }
+    const std::string dirPath = (dirEnd == 0) ? "/" : path.substr(0, dirEnd);
+    const std::string fileName = path.substr(dirEnd + 1);
+    // Pin the validated parent directory with a dir fd, then open the file
+    // relative to it so the path cannot be swapped between check and use.
+    // O_PATH needs only search permission on the directory, not read access.
+    SmartFd dirFd(open(dirPath.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
+    if (!dirFd) {
+        HILOG_ERROR(LOG_CORE, "TraceSource: open dir %{public}s failed, errno(%{public}d).", dirPath.c_str(), errno);
+        return false;
+    }
     constexpr auto mode = 0644; // 0644 : -rw-r--r--
-    SmartFd newFd(open(path.c_str(), O_CREAT | O_WRONLY | O_TRUNC | O_UNCACHE | O_NOFOLLOW, mode));
+    constexpr auto openFlags = O_CREAT | O_WRONLY | O_TRUNC | O_UNCACHE | O_NOFOLLOW | O_CLOEXEC;
+    SmartFd newFd(openat(dirFd.GetFd(), fileName.c_str(), openFlags, mode));
     if (!newFd) {
-        HILOG_ERROR(LOG_CORE, "TraceSource: open %{public}s failed, errno(%{public}d).", traceFile.c_str(), errno);
+        HILOG_ERROR(LOG_CORE, "TraceSource: openat %{public}s failed, traceFile(%{public}s), errno(%{public}d).",
+            fileName.c_str(), traceFile.c_str(), errno);
         return false;
     }
     fd = std::move(newFd);
@@ -60,11 +81,7 @@ ITraceSourceFactory::ITraceSourceFactory(const std::string& traceFilePath, bool 
     if (traceFilePath.empty()) {
         return;
     }
-    std::string path = CanonicalizeSpecPath(traceFilePath.c_str());
-    constexpr auto mode = 0644; // 0644 : -rw-r--r--
-    traceFileFd_ = SmartFd(open(path.c_str(), O_CREAT | O_WRONLY | O_TRUNC | O_UNCACHE | O_NOFOLLOW, mode));
-    if (!traceFileFd_) {
-        HILOG_ERROR(LOG_CORE, "TraceSourceFactory: open %{public}s failed.", traceFilePath.c_str());
+    if (!UpdateFileFd(traceFilePath, traceFileFd_)) {
         return;
     }
     SetTraceSourceXattr(traceFilePath_, isUserTrace_, traceFileFd_.GetFd());
