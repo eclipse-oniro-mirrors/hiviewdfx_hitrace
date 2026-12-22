@@ -20,7 +20,10 @@ ohos_source_set("hitrace_common_utils") {
     ".",
     "$hitrace_common_path",
   ]
-  configs = [ "$hitrace_common_path/build:coverage_flags" ]
+  configs = [
+    "$hitrace_common_path/build:coverage_flags",
+    "$hitrace_common_path/build:fortify_flags",
+  ]
   sources = [ "common_utils.cpp" ]
   if (defined(ohos_lite)) {
     external_deps = [ "hilog_lite:hilog_lite" ]
@@ -41,6 +44,7 @@ ohos_source_set("hitrace_file_utils") {
     ".",
     "$hitrace_common_path",
   ]
+  configs = [ "$hitrace_common_path/build:fortify_flags" ]
   sources = [ "trace_file_utils.cpp" ]
   if (defined(ohos_lite)) {
     external_deps = [ "hilog_lite:hilog_lite" ]
@@ -61,7 +65,10 @@ ohos_source_set("hitrace_json_parser") {
     ".",
     "$hitrace_common_path",
   ]
-  configs = [ "$hitrace_common_path/build:coverage_flags" ]
+  configs = [
+    "$hitrace_common_path/build:coverage_flags",
+    "$hitrace_common_path/build:fortify_flags",
+  ]
   sources = [ "trace_json_parser.cpp" ]
   if (defined(ohos_lite)) {
     external_deps = [ "hilog_lite:hilog_lite" ]

@@ -11,10 +11,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import("//base/hiviewdfx/hitrace/hitrace.gni")
 import("//build/ohos.gni")
 
 ohos_shared_library("hitracechain_c_wrapper") {
   branch_protector_ret = "pac_ret"
+  configs = [ "$hitrace_common_path/build:fortify_flags" ]
   include_dirs = [
     "../../native",
     "../c_wrapper/include",

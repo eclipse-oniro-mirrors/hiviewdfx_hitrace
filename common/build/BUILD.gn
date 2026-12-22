@@ -21,3 +21,9 @@ config("coverage_flags") {
     ldflags = [ "--coverage" ]
   }
 }
+
+config("fortify_flags") {
+  if (!defined(ohos_lite)) {
+    cflags = [ "-D_FORTIFY_SOURCE=2" ]
+  }
+}

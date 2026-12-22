@@ -16,6 +16,7 @@ import("//build/ohos.gni")
 
 ohos_shared_library("bytrace") {
   branch_protector_ret = "pac_ret"
+  configs = [ "$hitrace_common_path/build:fortify_flags" ]
   sources = [ "bytrace_napi_common.cpp" ]
 
   deps = [ "$hitrace_interfaces_path/native/innerkits:hitrace_meter" ]
