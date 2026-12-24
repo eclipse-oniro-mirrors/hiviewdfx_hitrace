@@ -550,8 +550,9 @@ ohos_unittest("HitraceCMDTest") {
     external_deps += [ "hilog:libhilog" ]
   }
 
-  if (device_company != "qemu" && hitrace_support_executable_file) {
-    external_deps += [ "hiview:libucollection_client" ]
+  if ((device_company == "qemu" && target_cpu == "x86_64")||
+      (device_company != "qemu" && hitrace_support_executable_file)) {
+          external_deps += [ "hiview:libucollection_client" ]
   }
 }
 
